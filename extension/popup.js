@@ -1,3 +1,9 @@
+function escapeHtml(value) {
+  const span = document.createElement("span");
+  span.textContent = value;
+  return span.innerHTML;
+}
+
 const $ = (id) => document.getElementById(id);
 let master = null, tab = null;
 const MAX_BYTES = 1.1e9; // Warn above this size due to browser memory limits
@@ -34,7 +40,7 @@ function updateSubUi() {
 
 function renderOrder() {
   $("orderBox").hidden = order.length < 2;
-  $("order").innerHTML = order.map((ai, pos) => `<li><span>${master.audio[ai].name}</span>
+  $("order").innerHTML = order.map((ai, pos) => `<li><span>${escapeHtml(master.audio[ai].name)}</span>
     <button class="mv" data-p="${pos}" data-d="-1" ${pos === 0 ? "disabled" : ""}>↑</button>
     <button class="mv" data-p="${pos}" data-d="1" ${pos === order.length - 1 ? "disabled" : ""}>↓</button></li>`).join("");
   document.querySelectorAll(".mv").forEach((b) => (b.onclick = () => {
@@ -73,8 +79,7 @@ function parseMaster(text, base) {
 }
 
 async function findMaster(tabId) {
-  const r = await chrome.storage.session.get("m3u8_" + tabId);
-  const urls = (r["m3u8_" + tabId] || []).slice().reverse();
+  const urls = await playlistUrls(tabId);
   for (const u of urls) {
     try {
       const t = await (await fetch(u)).text();
@@ -86,7 +91,7 @@ async function findMaster(tabId) {
 
 async function pageTitle(tabId) {
   try {
-    const [{ result }] = await chrome.scripting.executeScript({
+    const [{ result }] = await (globalThis.browser || chrome).scripting.executeScript({
       target: { tabId },
       func: () => (document.querySelector("h1")?.innerText || document.title || "video").trim(),
     });
@@ -96,11 +101,11 @@ async function pageTitle(tabId) {
 
 function render() {
   $("video").innerHTML = master.video.map((v, i) =>
-    `<option value="${i}">${v.res ? v.res.split("x")[1] + "p" : "?"} (${v.res || "?"}) · ${(v.bw / 1e6).toFixed(1)} Mbit/s</option>`).join("");
+    `<option value="${i}">${v.res ? escapeHtml(v.res.split("x")[1]) + "p" : "?"} (${escapeHtml(v.res || "?")}) · ${(v.bw / 1e6).toFixed(1)} Mbit/s</option>`).join("");
   const preferred = master.audio.findIndex(isNorwegian);
   order = preferred >= 0 ? [preferred] : master.audio.flatMap((a, i) => (a.def ? [i] : []));
   $("audio").innerHTML = master.audio.map((a, i) =>
-    `<label><input type="checkbox" name="a" value="${i}" ${order.includes(i) ? "checked" : ""}> ${a.name}</label>`).join("");
+    `<label><input type="checkbox" name="a" value="${i}" ${order.includes(i) ? "checked" : ""}> ${escapeHtml(a.name)}</label>`).join("");
   document.querySelectorAll("input[name=a]").forEach((c) => (c.onchange = () => {
     const i = +c.value;
     // Put newly selected Norwegian tracks first.
@@ -109,7 +114,7 @@ function render() {
   }));
   renderOrder();
   $("subsBox").hidden = $("videoToggle").hidden = !master.subs.length;
-  $("subs").innerHTML = master.subs.map((s, i) => `<label><input type="checkbox" name="s" value="${i}"> ${s.name}</label>`).join("");
+  $("subs").innerHTML = master.subs.map((s, i) => `<label><input type="checkbox" name="s" value="${i}"> ${escapeHtml(s.name)}</label>`).join("");
 }
 
 $("go").onclick = async () => {
@@ -128,7 +133,7 @@ $("go").onclick = async () => {
   }
   const secs = (end === null ? (total || 0) : end) - (start || 0);
   const estBytes = ((v.bw + audios.length * 192000) / 8) * secs;
-  if (!noVideo && estBytes > MAX_BYTES && !confirm(`Estimated download size: ${Math.round(estBytes / 1e6)} MB. The download may fail if Chrome runs out of memory.\nContinue anyway? Try a lower resolution, fewer audio tracks or a shorter clip.`)) return;
+  if (!noVideo && estBytes > MAX_BYTES && !confirm(`Estimated download size: ${Math.round(estBytes / 1e6)} MB. The download may fail if the browser runs out of memory.\nContinue anyway? Try a lower resolution, fewer audio tracks or a shorter clip.`)) return;
   const job = {
     start, duration: end === null ? null : end - start,
     totalDuration: total,
@@ -136,22 +141,12 @@ $("go").onclick = async () => {
     filename: $("fname").value.trim() || "video",
     video: v, audios, subs, noVideo, subMode, keepSrt: $("keepSrt").checked,
   };
-  await chrome.runtime.sendMessage({ type: "download", job });
+  await download(job);
 };
-
-async function renderJobs() {
-  const { jobs = {} } = await chrome.storage.session.get("jobs");
-  $("jobs").innerHTML = Object.values(jobs).reverse().map((j) => `
-    <div class="job"><b>${j.name}</b>
-      ${j.state === "running" ? `<button class="small" data-c="${j.id}">Cancel</button><progress max="100" value="${j.percent || 0}"></progress>` : ""}
-      <div class="${j.state === "error" ? "error" : ""}">${j.state === "done" ? "Done: " : ""}${j.text || ""}</div></div>`).join("");
-  document.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => chrome.runtime.sendMessage({ type: "cancel", id: b.dataset.c })));
-}
-chrome.storage.session.onChanged.addListener((c) => { if (c.jobs) renderJobs(); });
 
 (async () => {
   renderJobs();
-  [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  tab = await sourceTab();
   master = await findMaster(tab.id);
   if (!master) {
     $("status").textContent = "No M3U8 stream found. Reload the page, play the video and reopen this popup.";
@@ -171,4 +166,7 @@ chrome.storage.session.onChanged.addListener((c) => { if (c.jobs) renderJobs(); 
   $("range").onchange = () => ($("partBox").hidden = $("range").value !== "part");
   $("tEnd").oninput = () => ($("tEnd").dataset.touched = "1");
   loadLength();
-})();
+})().catch(error => {
+  $("status").hidden = false;
+  $("status").textContent = error.message;
+});

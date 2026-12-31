@@ -1,5 +1,7 @@
 # BCC Media Downloader
 
+[Try the experimental Safari version for macOS](safari/README.md). The instructions below cover Chrome.
+
 Download videos from app.bcc.media with this Chrome extension. Choose a resolution, select and reorder audio tracks, and save an entire video or a clip. Your MP4 appears in Chrome’s Downloads. No additional software is required. FFmpeg is included as WebAssembly.
 
 ## Installation

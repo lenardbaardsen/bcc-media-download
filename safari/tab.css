@@ -1,0 +1,6 @@
+
+html { background: #080f19 }
+body { width: min(94%, 520px); margin: 5vh auto; padding: 24px }
+#jobs a { display: block; padding: 10px 0; color: var(--accent) }
+#jobs { overflow-wrap: anywhere }
+button:disabled { opacity: .55 }
