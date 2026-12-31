@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 let master = null, tab = null;
-let total = null; // Länge des gewählten Videos in Sekunden
+let total = null; // Selected video duration in seconds
 
 const fmt = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
@@ -14,11 +14,16 @@ async function loadLength() {
   try {
     const t = await (await fetch(master.video[+$("video").value].url)).text();
     total = [...t.matchAll(/#EXTINF:([\d.]+)/g)].reduce((a, m) => a + +m[1], 0);
-    $("len").textContent = "(Länge " + fmt(total) + ")";
+    $("len").textContent = "(Duration " + fmt(total) + ")";
     if (!$("tEnd").dataset.touched) $("tEnd").value = fmt(total);
   } catch {}
 }
-let order = []; // Indizes der gewählten Audiospuren in Ausgabe-Reihenfolge
+function isNorwegian({ lang, name }) {
+  return /^(no|nb|nn|nor|nob|nno)(?:[-_]|$)/i.test(lang) ||
+    ((!lang || lang === "und") && /^(norsk|norwegian|bokmål|nynorsk)\b/i.test(name));
+}
+
+let order = []; // Selected audio track indices in output order
 
 function renderOrder() {
   $("orderBox").hidden = order.length < 2;
@@ -83,12 +88,13 @@ async function pageTitle(tabId) {
 function render() {
   $("video").innerHTML = master.video.map((v, i) =>
     `<option value="${i}">${v.res ? v.res.split("x")[1] + "p" : "?"} (${v.res || "?"}) · ${(v.bw / 1e6).toFixed(1)} Mbit/s</option>`).join("");
-  order = master.audio.flatMap((a, i) => (a.def ? [i] : []));
+  const preferred = master.audio.findIndex(isNorwegian);
+  order = preferred >= 0 ? [preferred] : master.audio.flatMap((a, i) => (a.def ? [i] : []));
   $("audio").innerHTML = master.audio.map((a, i) =>
-    `<label><input type="checkbox" name="a" value="${i}" ${a.def ? "checked" : ""}> ${a.name}</label>`).join("");
+    `<label><input type="checkbox" name="a" value="${i}" ${order.includes(i) ? "checked" : ""}> ${a.name}</label>`).join("");
   document.querySelectorAll("input[name=a]").forEach((c) => (c.onchange = () => {
     const i = +c.value;
-    order = c.checked ? [...order, i] : order.filter((x) => x !== i);
+    order = !c.checked ? order.filter((x) => x !== i) : isNorwegian(master.audio[i]) ? [i, ...order] : [...order, i];
     renderOrder();
   }));
   renderOrder();
@@ -97,12 +103,12 @@ function render() {
 $("go").onclick = async () => {
   const v = master.video[+$("video").value];
   const audios = order.map((i) => master.audio[i]);
-  if (!audios.length) return alert("Bitte mindestens eine Audiospur wählen.");
+  if (!audios.length) return alert("Select at least one audio track.");
   let start = null, end = null;
   if ($("range").value === "part") {
     start = parseTime($("tStart").value); end = parseTime($("tEnd").value);
-    if (isNaN(start) || isNaN(end) || end <= start || (total && start >= total)) return alert("Ungültiger Zeitbereich (Start muss vor Ende liegen).");
-    if (total && end >= total - 1) end = null; // bis zum Ende
+    if (isNaN(start) || isNaN(end) || end <= start || (total && start >= total)) return alert("Invalid time range. Start must be before the end and within the video.");
+    if (total && end >= total - 1) end = null; // until the end
   }
   const job = {
     start, duration: end === null ? null : end - start,
@@ -118,8 +124,8 @@ async function renderJobs() {
   const { jobs = {} } = await chrome.storage.session.get("jobs");
   $("jobs").innerHTML = Object.values(jobs).reverse().map((j) => `
     <div class="job"><b>${j.name}</b>
-      ${j.state === "running" ? `<button class="small" data-c="${j.id}">Abbrechen</button><progress max="100" value="${j.percent || 0}"></progress>` : ""}
-      <div class="${j.state === "error" ? "error" : ""}">${j.state === "done" ? "Fertig: " : ""}${j.text || ""}</div></div>`).join("");
+      ${j.state === "running" ? `<button class="small" data-c="${j.id}">Cancel</button><progress max="100" value="${j.percent || 0}"></progress>` : ""}
+      <div class="${j.state === "error" ? "error" : ""}">${j.state === "done" ? "Done: " : ""}${j.text || ""}</div></div>`).join("");
   document.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => chrome.runtime.sendMessage({ type: "cancel", id: b.dataset.c })));
 }
 chrome.storage.session.onChanged.addListener((c) => { if (c.jobs) renderJobs(); });
@@ -129,7 +135,7 @@ chrome.storage.session.onChanged.addListener((c) => { if (c.jobs) renderJobs(); 
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   master = await findMaster(tab.id);
   if (!master) {
-    $("status").textContent = "Kein M3U8-Stream gefunden. Video auf der Seite starten (bzw. Seite neu laden) und Popup erneut öffnen.";
+    $("status").textContent = "No M3U8 stream found. Reload the page, play the video and reopen this popup.";
     return;
   }
   $("status").hidden = true;

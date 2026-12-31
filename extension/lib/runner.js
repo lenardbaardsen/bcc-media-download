@@ -1,4 +1,4 @@
-// Lädt Segmente, fügt sie zusammen und muxt per ffmpeg.wasm zu einer MP4 (ohne Neukodierung).
+// Join segments and mux into MP4 with ffmpeg.wasm without re-encoding.
 import { FFmpeg } from "./ffmpeg/index.js";
 import { parseMedia, selectSegments } from "./hls.js";
 import { parseVtt, toSrt } from "./subs.js";
@@ -21,7 +21,7 @@ async function fetchRetry(url, signal, as = "arrayBuffer") {
   throw err;
 }
 
-// Führt fn für alle Elemente mit begrenzter Parallelität aus.
+// Run fn on all items with limited concurrency.
 async function pool(items, fn) {
   let next = 0;
   const worker = async () => { while (next < items.length) { const i = next++; await fn(items[i], i); } };
@@ -29,10 +29,10 @@ async function pool(items, fn) {
 }
 
 /**
- * job: { video:{url}, audios:[{url,lang,name}], subs:[{url,lang,name}], noVideo, keepSrt, filename, start, duration }  (start/duration in Sekunden oder null)
- * job.subMode: "embed" (Spur in der MP4, Standard) | "srt" (nur Datei)
+ * job: { video:{url}, audios:[{url,lang,name}], subs:[{url,lang,name}], noVideo, keepSrt, filename, start, duration }  (start/duration in seconds or null)
+ * job.subMode: "embed" (embedded MP4 track, default) | "srt" (file only)
  * opts: { coreURL, wasmURL, signal, onProgress(percent, text) }
- * -> [{ filename, blob }]  (MP4 und/oder SRT-Dateien)
+ * -> [{ filename, blob }]  (MP4 and/or SRT files)
  */
 export async function runJob(job, { coreURL, wasmURL, signal, onProgress }) {
   const wantVideo = !job.noVideo;
@@ -42,32 +42,32 @@ export async function runJob(job, { coreURL, wasmURL, signal, onProgress }) {
   const tracks = [{ url: job.video.url, file: "v.mp4" }, ...(wantVideo ? job.audios.map((a, i) => ({ url: a.url, file: `a${i}.mp4` })) : [])];
   const end = job.duration != null ? (job.start || 0) + job.duration : null;
 
-  onProgress(0, "Lade Playlists…");
+  onProgress(0, "Loading playlists…");
   for (const t of tracks) {
     const m = parseMedia(await fetchRetry(t.url, signal, "text"), t.url);
     t.init = m.init;
     t.segs = selectSegments(m.segs, job.start, end);
-    if (!t.segs.length) throw new Error("Keine Segmente im gewählten Bereich");
+    if (!t.segs.length) throw new Error("No segments in the selected range");
   }
   for (const s of subs) {
     const m = parseMedia(await fetchRetry(s.url, signal, "text"), s.url);
     s.segs = selectSegments(m.segs, job.start, end);
   }
-  const offset = tracks[0].segs[0].start; // Das Video beginnt an der ersten gewählten Segmentgrenze
+  const offset = tracks[0].segs[0].start; // Video starts at the first selected segment boundary
   const activeTracks = wantVideo ? tracks : [];
   const totalSegs = activeTracks.reduce((a, t) => a + t.segs.length, 0) + subs.reduce((a, s) => a + s.segs.length, 0);
   let done = 0;
-  const tick = () => { done++; onProgress(Math.min(90, (done / totalSegs) * 90), `Lade Segmente ${done}/${totalSegs}`); };
+  const tick = () => { done++; onProgress(Math.min(90, (done / totalSegs) * 90), `Downloading segments ${done}/${totalSegs}`); };
   const files = [];
 
-  // Untertitel
+  // Subtitles
   for (const s of subs) {
     const cues = [];
     const texts = new Array(s.segs.length);
     await pool(s.segs, async (seg, i) => { texts[i] = await fetchRetry(seg.url, signal, "text"); tick(); });
     texts.forEach((t) => parseVtt(t, cues));
     s.srt = toSrt(cues, offset, false);
-    // Als eigene Datei: bei reinem Untertitel-Download oder auf Wunsch zusätzlich zur Einbettung
+    // Save standalone subtitles when requested or when downloading subtitles only.
     if (!wantVideo || mode === "srt" || job.keepSrt)
       files.push({ filename: `${job.filename}.${s.lang}.srt`, blob: new Blob(["\ufeff" + s.srt], { type: "application/x-subrip" }) });
   }
@@ -77,7 +77,7 @@ export async function runJob(job, { coreURL, wasmURL, signal, onProgress }) {
   const logs = [];
   ff.on("log", ({ message }) => { logs.push(message); if (logs.length > 20) logs.shift(); });
   signal.addEventListener("abort", () => ff.terminate());
-  onProgress(Math.min(90, (done / totalSegs) * 90), "Starte ffmpeg…");
+  onProgress(Math.min(90, (done / totalSegs) * 90), "Starting FFmpeg…");
   await ff.load({ coreURL, wasmURL });
 
   for (const t of tracks) {
@@ -94,7 +94,7 @@ export async function runJob(job, { coreURL, wasmURL, signal, onProgress }) {
     await ff.writeFile(t.file, buf);
   }
 
-  onProgress(92, "Füge Spuren zusammen…");
+  onProgress(92, "Combining tracks…");
   const args = [];
   for (const t of tracks) args.push("-i", t.file);
   if (embed) for (let i = 0; i < subs.length; i++) {
@@ -114,7 +114,7 @@ export async function runJob(job, { coreURL, wasmURL, signal, onProgress }) {
     `-disposition:a:${i}`, i === 0 ? "default" : "0"));
   args.push("-avoid_negative_ts", "make_zero", "-y", "out.mp4");
   const code = await ff.exec(args);
-  if (code !== 0) throw new Error("ffmpeg-Fehler: " + logs.join(" ").slice(-300));
+  if (code !== 0) throw new Error("FFmpeg error: " + logs.join(" ").slice(-300));
 
   const data = await ff.readFile("out.mp4");
   ff.terminate();

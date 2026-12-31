@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 let master = null, tab = null;
-const MAX_BYTES = 1.1e9; // darüber warnt das Popup (Speicher im Browser)
-let total = null; // Länge des gewählten Videos in Sekunden
+const MAX_BYTES = 1.1e9; // Warn above this size due to browser memory limits
+let total = null; // Selected video duration in seconds
 
 const fmt = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
@@ -15,11 +15,16 @@ async function loadLength() {
   try {
     const t = await (await fetch(master.video[+$("video").value].url)).text();
     total = [...t.matchAll(/#EXTINF:([\d.]+)/g)].reduce((a, m) => a + +m[1], 0);
-    $("len").textContent = "(Länge " + fmt(total) + ")";
+    $("len").textContent = "(Duration " + fmt(total) + ")";
     if (!$("tEnd").dataset.touched) $("tEnd").value = fmt(total);
   } catch {}
 }
-let order = []; // Indizes der gewählten Audiospuren in Ausgabe-Reihenfolge
+function isNorwegian({ lang, name }) {
+  return /^(no|nb|nn|nor|nob|nno)(?:[-_]|$)/i.test(lang) ||
+    ((!lang || lang === "und") && /^(norsk|norwegian|bokmål|nynorsk)\b/i.test(name));
+}
+
+let order = []; // Selected audio track indices in output order
 
 function updateSubUi() {
   const on = $("withVideo").checked, mode = $("subMode").value;
@@ -92,13 +97,14 @@ async function pageTitle(tabId) {
 function render() {
   $("video").innerHTML = master.video.map((v, i) =>
     `<option value="${i}">${v.res ? v.res.split("x")[1] + "p" : "?"} (${v.res || "?"}) · ${(v.bw / 1e6).toFixed(1)} Mbit/s</option>`).join("");
-  order = master.audio.flatMap((a, i) => (a.def ? [i] : []));
+  const preferred = master.audio.findIndex(isNorwegian);
+  order = preferred >= 0 ? [preferred] : master.audio.flatMap((a, i) => (a.def ? [i] : []));
   $("audio").innerHTML = master.audio.map((a, i) =>
-    `<label><input type="checkbox" name="a" value="${i}" ${a.def ? "checked" : ""}> ${a.name}</label>`).join("");
+    `<label><input type="checkbox" name="a" value="${i}" ${order.includes(i) ? "checked" : ""}> ${a.name}</label>`).join("");
   document.querySelectorAll("input[name=a]").forEach((c) => (c.onchange = () => {
     const i = +c.value;
-    // Deutsch wird beim Anhaken immer Spur 1 (Standard); alle anderen kommen hinten an.
-    order = !c.checked ? order.filter((x) => x !== i) : master.audio[i].lang === "deu" ? [i, ...order] : [...order, i];
+    // Put newly selected Norwegian tracks first.
+    order = !c.checked ? order.filter((x) => x !== i) : isNorwegian(master.audio[i]) ? [i, ...order] : [...order, i];
     renderOrder();
   }));
   renderOrder();
@@ -112,17 +118,17 @@ $("go").onclick = async () => {
   const subs = [...document.querySelectorAll("input[name=s]:checked")].map((c) => master.subs[+c.value]);
   const noVideo = !$("withVideo").checked;
   const subMode = noVideo ? "srt" : $("subMode").value;
-  if (noVideo && !subs.length) return alert("Bitte mindestens eine Untertitelsprache wählen.");
-  if (!noVideo && !audios.length) return alert("Bitte mindestens eine Audiospur wählen.");
+  if (noVideo && !subs.length) return alert("Select at least one subtitle language.");
+  if (!noVideo && !audios.length) return alert("Select at least one audio track.");
   let start = null, end = null;
   if ($("range").value === "part") {
     start = parseTime($("tStart").value); end = parseTime($("tEnd").value);
-    if (isNaN(start) || isNaN(end) || end <= start || (total && start >= total)) return alert("Ungültiger Zeitbereich (Start muss vor Ende liegen).");
-    if (total && end >= total - 1) end = null; // bis zum Ende
+    if (isNaN(start) || isNaN(end) || end <= start || (total && start >= total)) return alert("Invalid time range. Start must be before the end and within the video.");
+    if (total && end >= total - 1) end = null; // until the end
   }
   const secs = (end === null ? (total || 0) : end) - (start || 0);
   const estBytes = ((v.bw + audios.length * 192000) / 8) * secs;
-  if (!noVideo && estBytes > MAX_BYTES && !confirm(`Der Download ist ca. ${Math.round(estBytes / 1e6)} MB groß. Das kann den Browserspeicher sprengen und fehlschlagen.\nTrotzdem versuchen? (Tipp: niedrigere Auflösung, weniger Audiospuren oder kürzerer Ausschnitt)`)) return;
+  if (!noVideo && estBytes > MAX_BYTES && !confirm(`Estimated download size: ${Math.round(estBytes / 1e6)} MB. The download may fail if Chrome runs out of memory.\nContinue anyway? Try a lower resolution, fewer audio tracks or a shorter clip.`)) return;
   const job = {
     start, duration: end === null ? null : end - start,
     totalDuration: total,
@@ -137,8 +143,8 @@ async function renderJobs() {
   const { jobs = {} } = await chrome.storage.session.get("jobs");
   $("jobs").innerHTML = Object.values(jobs).reverse().map((j) => `
     <div class="job"><b>${j.name}</b>
-      ${j.state === "running" ? `<button class="small" data-c="${j.id}">Abbrechen</button><progress max="100" value="${j.percent || 0}"></progress>` : ""}
-      <div class="${j.state === "error" ? "error" : ""}">${j.state === "done" ? "Fertig: " : ""}${j.text || ""}</div></div>`).join("");
+      ${j.state === "running" ? `<button class="small" data-c="${j.id}">Cancel</button><progress max="100" value="${j.percent || 0}"></progress>` : ""}
+      <div class="${j.state === "error" ? "error" : ""}">${j.state === "done" ? "Done: " : ""}${j.text || ""}</div></div>`).join("");
   document.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => chrome.runtime.sendMessage({ type: "cancel", id: b.dataset.c })));
 }
 chrome.storage.session.onChanged.addListener((c) => { if (c.jobs) renderJobs(); });
@@ -148,7 +154,7 @@ chrome.storage.session.onChanged.addListener((c) => { if (c.jobs) renderJobs(); 
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   master = await findMaster(tab.id);
   if (!master) {
-    $("status").textContent = "Kein M3U8-Stream gefunden. Video auf der Seite starten (bzw. Seite neu laden) und Popup erneut öffnen.";
+    $("status").textContent = "No M3U8 stream found. Reload the page, play the video and reopen this popup.";
     return;
   }
   $("status").hidden = true;

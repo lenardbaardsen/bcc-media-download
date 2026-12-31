@@ -34,7 +34,7 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,var(--accent2)
 #order li{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}
 #order li:last-child{border-bottom:0}
 #order li span{flex:1}
-#order li:first-child span::after{content:" • Standard";color:var(--accent);font-size:12px}
+#order li:first-child span::after{content:" • Default";color:var(--accent);font-size:12px}
 button.mv{margin:0;width:28px;padding:2px 0;border-radius:12px;background:var(--line);font-size:14px}
 button.mv:disabled{opacity:.3;cursor:default}
 .times{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:2px}

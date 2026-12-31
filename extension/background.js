@@ -1,4 +1,4 @@
-const running = new Set(); // laufende Job-IDs
+const running = new Set(); // active job IDs
 
 const session = chrome.storage.session;
 
@@ -18,7 +18,7 @@ chrome.webRequest.onBeforeRequest.addListener(
 
 chrome.tabs.onRemoved.addListener((id) => session.remove("m3u8_" + id));
 
-// ---- Downloads: Segmente laden + muxen im Offscreen-Dokument, Ergebnis als Chrome-Download ----
+// Download and mux segments offscreen, then save through Chrome.
 async function setJob(id, patch) {
   const r = await session.get("jobs");
   const jobs = r.jobs || {};
@@ -31,7 +31,7 @@ async function ensureOffscreen() {
   await chrome.offscreen.createDocument({
     url: "offscreen.html",
     reasons: ["BLOBS"],
-    justification: "Videosegmente herunterladen und zu einer MP4 zusammenfügen",
+    justification: "Download video segments and combine them into an MP4",
   });
 }
 
@@ -44,7 +44,7 @@ async function finishJob(id, patch) {
 
 async function startJob(job) {
   running.add(job.id);
-  await setJob(job.id, { id: job.id, name: job.filename, state: "running", percent: 0, text: "Starte…" });
+  await setJob(job.id, { id: job.id, name: job.filename, state: "running", percent: 0, text: "Starting…" });
   try {
     await ensureOffscreen();
     chrome.runtime.sendMessage({ target: "offscreen", type: "run", job });
@@ -54,12 +54,12 @@ async function startJob(job) {
 }
 
 function handOver(m) {
-  setJob(m.id, { percent: 100, text: "Wird an Chrome übergeben…" });
+  setJob(m.id, { percent: 100, text: "Sending to Chrome…" });
   let open = m.files.length, failed = null;
-  const settle = () => { if (--open > 0) return; failed ? finishJob(m.id, { state: "error", text: failed }) : finishJob(m.id, { state: "done", text: "In den Chrome-Downloads gespeichert" }); };
+  const settle = () => { if (--open > 0) return; failed ? finishJob(m.id, { state: "error", text: failed }) : finishJob(m.id, { state: "done", text: "Saved to Chrome downloads" }); };
   for (const f of m.files) {
     chrome.downloads.download({ url: f.url, filename: f.filename, conflictAction: "uniquify", saveAs: false }, (dlId) => {
-      if (chrome.runtime.lastError || dlId === undefined) { failed = "Chrome-Download fehlgeschlagen: " + (chrome.runtime.lastError?.message || ""); return settle(); }
+      if (chrome.runtime.lastError || dlId === undefined) { failed = "Chrome download failed: " + (chrome.runtime.lastError?.message || ""); return settle(); }
       const onChanged = (d) => {
         if (d.id !== dlId) return;
         const s = d.state?.current;

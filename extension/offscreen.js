@@ -25,6 +25,6 @@ async function run(job) {
     send({ type: "ready", id: job.id, files: out });
   } catch (e) {
     jobs.delete(job.id);
-    send({ type: "error", id: job.id, message: ctrl.signal.aborted ? "Abgebrochen" : String(e.message || e) });
+    send({ type: "error", id: job.id, message: ctrl.signal.aborted ? "Canceled" : String(e.message || e) });
   }
 }

@@ -27,16 +27,16 @@ async function setJob(id, patch) {
   await session.set({ jobs });
 }
 
-// Fertige Datei als normalen Chrome-Download holen; der Host räumt danach auf (Port schließen).
+// Download through Chrome. The host closes the port afterwards.
 function handOver(job, port, m) {
-  setJob(job.id, { percent: 100, text: "Wird an Chrome übergeben…" });
+  setJob(job.id, { percent: 100, text: "Sending to Chrome…" });
   const finish = (patch) => { setJob(job.id, patch); ports.delete(job.id); port.disconnect(); };
   chrome.downloads.download({ url: m.url, filename: m.filename, conflictAction: "uniquify", saveAs: false }, (dlId) => {
     if (chrome.runtime.lastError || dlId === undefined)
-      return finish({ state: "error", text: "Chrome-Download fehlgeschlagen: " + (chrome.runtime.lastError?.message || "") });
+      return finish({ state: "error", text: "Chrome download failed: " + (chrome.runtime.lastError?.message || "") });
     const onChanged = (d) => {
       if (d.id !== dlId) return;
-      if (d.state?.current === "complete") { chrome.downloads.onChanged.removeListener(onChanged); finish({ state: "done", text: "In den Chrome-Downloads gespeichert" }); }
+      if (d.state?.current === "complete") { chrome.downloads.onChanged.removeListener(onChanged); finish({ state: "done", text: "Saved to Chrome downloads" }); }
       else if (d.state?.current === "interrupted") { chrome.downloads.onChanged.removeListener(onChanged); finish({ state: "error", text: "Download unterbrochen" }); }
     };
     chrome.downloads.onChanged.addListener(onChanged);
@@ -46,7 +46,7 @@ function handOver(job, port, m) {
 function startJob(job) {
   const port = chrome.runtime.connectNative(HOST);
   ports.set(job.id, port);
-  setJob(job.id, { id: job.id, name: job.filename, state: "running", percent: 0, text: "Starte…" });
+  setJob(job.id, { id: job.id, name: job.filename, state: "running", percent: 0, text: "Starting…" });
   port.onMessage.addListener((m) => {
     if (m.type === "progress") setJob(job.id, { percent: m.percent, text: m.text });
     else if (m.type === "ready") handOver(job, port, m);
@@ -55,8 +55,8 @@ function startJob(job) {
   port.onDisconnect.addListener(() => {
     if (!ports.has(job.id)) return;
     ports.delete(job.id);
-    const err = chrome.runtime.lastError?.message || "Verbindung zum Hilfsprogramm getrennt";
-    setJob(job.id, { state: "error", text: err + " (install.sh ausgeführt?)" });
+    const err = chrome.runtime.lastError?.message || "Disconnected from native host";
+    setJob(job.id, { state: "error", text: err + " (Did you run install.sh?)" });
   });
   port.postMessage({ type: "start", ...job });
 }

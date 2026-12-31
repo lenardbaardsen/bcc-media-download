@@ -1,4 +1,4 @@
-// WebVTT-Segmente (HLS) -> SRT
+// HLS WebVTT segments to SRT
 
 const TS = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/;
 const sec = (s) => { const m = TS.exec(s); return (+(m[1] || 0)) * 3600 + +m[2] * 60 + +m[3] + +m[4].padEnd(3, "0").slice(0, 3) / 1000; };
@@ -26,7 +26,7 @@ const f = (t) => {
   return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`;
 };
 
-// cues: Rohliste aus mehreren Segmenten (überlappende Cues kommen doppelt vor), offset: Sekunden, die vom Start abgezogen werden
+// Cues may repeat across segments. Subtract the offset in seconds from cue times.
 export function toSrt(cues, offset = 0, bom = true) {
   const seen = new Set();
   const uniq = cues.filter((c) => { const k = c.start + "|" + c.end + "|" + c.text; if (seen.has(k)) return false; seen.add(k); return true; })

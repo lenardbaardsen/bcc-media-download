@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BCC Media Downloader – User Guide</title>
+<style>
+:root{--bg:#0d1623;--panel:#162234;--line:#26364d;--text:#fff;--muted:#9fb0c6;--accent:#5a9bf0}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 60px}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:19px;margin:34px 0 10px;color:var(--accent)}
+p{margin:8px 0}.lead{color:var(--muted)}
+ol,ul{padding-left:22px}li{margin:8px 0}
+code{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.92em}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 18px 10px}
+</style></head><body><main>
+<h1>BCC Media Downloader</h1>
+<p class="lead">Download videos from app.bcc.media with this Chrome extension. Choose a resolution, select and reorder audio tracks, and save an entire video or a clip. Your MP4 appears in Chrome’s Downloads. No additional software is required.</p>
+
+<h2>Installation (about one minute, once per browser)</h2>
+<div class="box"><ol>
+<li>Extract the ZIP file. Keep the <code>extension</code> folder in a permanent location. Moving or deleting it will break the extension.</li>
+<li>Open <code>chrome://extensions</code> in Chrome and turn on <b>Developer mode</b> in the upper right.</li>
+<li>Click <b>Load unpacked</b> and select the <code>extension</code> folder.</li>
+<li>Optional: Click the puzzle piece in Chrome’s toolbar and pin the extension.</li>
+</ol></div>
+
+<h2>How to download</h2>
+<div class="box"><ol>
+<li>Sign in to app.bcc.media, open a video and play it briefly. If necessary, reload the page and start playback again.</li>
+<li>Click the extension icon.</li>
+<li>Norwegian audio is selected when available. Otherwise the stream default applies. Use the arrows to change the default track. Choose a filename, resolution, range (full video or clip) and audio tracks. If subtitles are available, select the languages you want. Embed subtitles in the MP4 to toggle them in your player, or save them as separate <code>.srt</code> files. For subtitles alone, clear <b>Download video with audio</b>.</li>
+<li>Click <b>Download</b>. You can now close the popup.</li>
+<li>Find the finished file in Chrome’s Downloads in the upper right.</li>
+</ol></div>
+
+<h2>Notes</h2>
+<ul>
+<li>The extension is designed for videos up to about 15–20 minutes long. The entire file must fit in browser memory. The popup warns you when the estimated size exceeds 1.1 GB.</li>
+<li>VLC and IINA support multiple audio tracks in an MP4. QuickTime and browsers usually play only the default track.</li>
+<li>Only some videos have subtitles. VLC, IINA, QuickTime and most other players support embedded subtitles. Many players show the first track automatically. Use the subtitle menu to switch tracks. Separate <code>.srt</code> files use the video filename followed by a language code, such as <code>.eng.srt</code>.</li>
+<li>Clips are cut without re-encoding at segment boundaries, with an accuracy of about ±6 seconds.</li>
+<li>If no stream is found, reload the page, play the video briefly and reopen the popup.</li>
+<li>To update, extract the new ZIP over the existing files and click the extension’s reload button at <code>chrome://extensions</code>.</li>
+</ul>
+</main></body></html>

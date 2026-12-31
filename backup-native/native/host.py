@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native-Messaging-Host: nimmt Download-Aufträge der Extension entgegen und muxt per ffmpeg."""
+"""Native messaging host that accepts download requests and muxes tracks with FFmpeg."""
 import http.server, json, os, re, secrets, shutil, struct, subprocess, sys, tempfile, threading
 
 TMP_ROOT = os.path.expanduser("~/Library/Caches/BCCMediaDownloader")
@@ -34,7 +34,7 @@ def find_ffmpeg():
     return None
 
 def serve(path, filename):
-    """Stellt die fertige Datei kurz auf localhost bereit, damit Chrome sie als normalen Download holt."""
+    """Briefly serve the finished file on localhost for Chrome to download."""
     token = secrets.token_urlsafe(16)
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -67,7 +67,7 @@ def run(job):
     global proc
     ffmpeg = find_ffmpeg()
     if not ffmpeg:
-        return send({"type": "error", "message": "ffmpeg nicht gefunden (brew install ffmpeg)"})
+        return send({"type": "error", "message": "FFmpeg not found (brew install ffmpeg)"})
     os.makedirs(TMP_ROOT, exist_ok=True)
     tmp = tempfile.mkdtemp(dir=TMP_ROOT)
     temp_dirs.append(tmp)
@@ -118,17 +118,17 @@ def run(job):
                 pct = min(99, t / state["dur"] * 100)
                 send({"type": "progress", "percent": round(pct, 1), "text": f"{pct:.0f} % ({int(t // 60)}:{int(t % 60):02d} / {int(state['dur'] // 60)}:{int(state['dur'] % 60):02d})"})
             else:
-                send({"type": "progress", "percent": 0, "text": f"{int(t)} s geladen"})
+                send({"type": "progress", "percent": 0, "text": f"{int(t)} s downloaded"})
     code = proc.wait()
     if code == 0:
         serve(out, f"{name}.{ext}")
     else:
         shutil.rmtree(tmp, ignore_errors=True)
         log("ffmpeg exit", code, "".join(state["err"]))
-        send({"type": "error", "message": "ffmpeg-Fehler: " + "".join(state["err"])[-400:] if code > 0 else "Abgebrochen"})
+        send({"type": "error", "message": "FFmpeg error: " + "".join(state["err"])[-400:] if code > 0 else "Canceled"})
 
 def main():
-    log("host gestartet")
+    log("host started")
     while True:
         msg = read()
         if msg is None:

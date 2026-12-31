@@ -1,4 +1,4 @@
-// Parser für HLS-Playlists (Master + Media) und Auswahl der benötigten Segmente.
+// Parse HLS master and media playlists and select the requested segments.
 
 function parseAttrs(s) {
   const o = {};
@@ -34,7 +34,7 @@ export function parseMedia(text, base) {
   const segs = [];
   for (const raw of text.split("\n")) {
     const l = raw.trim();
-    if (l.startsWith("#EXT-X-KEY") && !/METHOD=NONE/.test(l)) throw new Error("Stream ist verschlüsselt – wird nicht unterstützt");
+    if (l.startsWith("#EXT-X-KEY") && !/METHOD=NONE/.test(l)) throw new Error("Encrypted streams are unsupported");
     if (l.startsWith("#EXT-X-MAP:")) init = new URL(parseAttrs(l.slice(11)).URI, base).href;
     else if (l.startsWith("#EXTINF:")) dur = parseFloat(l.slice(8));
     else if (l && !l.startsWith("#") && dur !== null) {
@@ -45,12 +45,12 @@ export function parseMedia(text, base) {
   return { init, segs, total: t };
 }
 
-// Segmente, die [start, end) überlappen (end = null: bis zum Ende).
+// Select segments overlapping [start, end). A null end means the entire remainder.
 export function selectSegments(segs, start, end) {
   if (start == null && end == null) return segs;
   const s = start || 0, e = end == null ? Infinity : end;
-  // Toleranz: Audio- und Videosegmente enden oft um Bruchteile einer Sekunde versetzt; ein Segment, das nur
-  // hauchdünn in den Bereich ragt, soll nicht mitgeladen werden (sonst starten die Spuren versetzt).
+  // Audio and video boundaries may differ slightly. Skip segments with
+  // minimal overlap to keep tracks in sync.
   const eps = 0.25;
   return segs.filter((x) => x.start + x.dur > s + eps && x.start < e - eps);
 }
